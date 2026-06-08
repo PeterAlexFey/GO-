@@ -1,0 +1,1234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>GO!</title>
+  <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      background:#000;
+      min-height:100vh;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      overflow:hidden; font-family:'Black Ops One', sans-serif;
+    }
+    body::before { display:none; }
+
+    /* Star canvas sits behind everything */
+    #star-canvas {
+      position:fixed; inset:0; z-index:0; pointer-events:none;
+    }
+
+
+    #bg-text { position:fixed; inset:0; pointer-events:none; z-index:55; overflow:hidden; }
+    .phrase { position:absolute; font-family:'Black Ops One',sans-serif; white-space:nowrap; user-select:none; pointer-events:auto; will-change:transform; cursor:grab; }
+    .phrase.dragging { cursor:grabbing; }
+
+    /* MAGNET GUI */
+    #magnet-gui {
+      position:fixed; left:18px; top:50%; transform:translateY(-50%);
+      display:flex; flex-direction:column; align-items:center; gap:6px;
+      z-index:50; user-select:none;
+      background:rgba(30,30,30,0.85); border:2px solid #555;
+      border-radius:16px; padding:12px 10px;
+      box-shadow:0 4px 24px rgba(0,0,0,0.7);
+    }
+    #magnet {
+      font-size:44px; cursor:grab; line-height:1;
+      transition:filter 0.2s, transform 0.15s;
+      filter:drop-shadow(0 0 6px rgba(80,180,255,0.3));
+    }
+    #magnet:hover { transform:scale(1.12); filter:drop-shadow(0 0 14px rgba(80,180,255,0.7)); }
+    #magnet.active {
+      cursor:grabbing;
+      filter:drop-shadow(0 0 20px rgba(80,200,255,1)) drop-shadow(0 0 40px rgba(80,180,255,0.6));
+      animation:magnetPulse 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes magnetPulse {
+      from { transform:scale(1.05); }
+      to   { transform:scale(1.18); }
+    }
+    #magnet-label {
+      font-family:'Black Ops One',sans-serif; font-size:9px; color:#888;
+      letter-spacing:2px;
+    }
+
+    /* REPELLOR GUI */
+    #repellor-gui {
+      position:fixed; left:18px; top:calc(50% + 140px); transform:translateY(-50%);
+      display:flex; flex-direction:column; align-items:center; gap:6px;
+      z-index:50; user-select:none;
+      background:rgba(30,30,30,0.85); border:2px solid #555;
+      border-radius:16px; padding:12px 10px;
+      box-shadow:0 4px 24px rgba(0,0,0,0.7);
+    }
+    #repellor-icon {
+      font-size:44px; cursor:grab; line-height:1;
+      transition:filter 0.2s, transform 0.15s;
+      filter:drop-shadow(0 0 6px rgba(255,80,80,0.3));
+    }
+    #repellor-icon:hover { transform:scale(1.12); filter:drop-shadow(0 0 14px rgba(255,80,80,0.7)); }
+    #repellor-icon.active {
+      cursor:grabbing;
+      filter:drop-shadow(0 0 20px rgba(255,80,80,1)) drop-shadow(0 0 40px rgba(255,80,80,0.6));
+      animation:repellorPulse 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes repellorPulse {
+      from { transform:scale(1.05); }
+      to   { transform:scale(1.18); }
+    }
+    @keyframes repellorShake {
+      from { transform:scale(1.1) translate(-3px,-2px) rotate(-3deg); }
+      to   { transform:scale(1.2) translate(3px,2px)  rotate(3deg);  }
+    }
+    #repellor-label {
+      font-family:'Black Ops One',sans-serif; font-size:9px; color:#888;
+      letter-spacing:2px;
+    }
+    #flashlight-gui {
+      position:fixed; left:18px; top:calc(50% - 140px); transform:translateY(-50%);
+      display:flex; flex-direction:column; align-items:center; gap:6px;
+      z-index:50; user-select:none;
+      background:rgba(30,30,30,0.85); border:2px solid #555;
+      border-radius:16px; padding:12px 10px;
+      box-shadow:0 4px 24px rgba(0,0,0,0.7);
+      cursor:grab;
+    }
+    #flashlight-gui:active { cursor:grabbing; }
+    #flashlight-icon {
+      font-size:36px; line-height:1;
+      transition:filter 0.2s;
+      filter:drop-shadow(0 0 6px rgba(255,255,180,0.4));
+    }
+    #flashlight-icon.active {
+      filter:drop-shadow(0 0 16px rgba(255,255,120,1));
+    }
+    #flashlight-rotate-bar {
+      width:54px; height:6px; background:#444; border-radius:3px;
+      cursor:ew-resize; position:relative; border:1px solid #666;
+    }
+    #flashlight-rotate-bar::after {
+      content:'↔'; color:#888; font-size:9px;
+      position:absolute; top:-12px; left:50%; transform:translateX(-50%);
+      font-family:sans-serif;
+    }
+    #flashlight-label {
+      font-family:'Black Ops One',sans-serif; font-size:8px; color:#888;
+      letter-spacing:1.5px;
+    }
+
+    /* The inversion triangle beam — drawn on a canvas */
+    #flashlight-canvas {
+      position:fixed; inset:0; pointer-events:none;
+      z-index:49; mix-blend-mode:difference;
+    }
+
+
+    #timer {
+      position:fixed; top:32px; left:50%; transform:translateX(-50%);
+      font-family:'Black Ops One',sans-serif; font-size:56px; color:#e0e0e0;
+      letter-spacing:6px; background:#2a2a2a; border:2px solid #444;
+      border-radius:12px; padding:14px 40px; box-shadow:0 4px 24px rgba(0,0,0,0.6);
+      opacity:0; transition:opacity 0.4s ease; z-index:10; user-select:none; white-space:nowrap;
+    }
+    #timer.visible { opacity:1; }
+    #timer.urgent { color:#ff4444; border-color:#ff4444; box-shadow:0 4px 24px rgba(255,68,68,0.25); animation:flicker 0.5s ease-in-out infinite alternate; }
+    @keyframes flicker { from{opacity:1} to{opacity:0.65} }
+
+    #goBtn {
+      display:block; width:180px; height:180px; border-radius:50%;
+      border:4px solid #00ff50;
+      background:radial-gradient(circle at 38% 35%,#00cc44,#006622 60%,#002a0e);
+      color:#000; font-family:'Black Ops One',sans-serif; font-size:52px;
+      letter-spacing:4px; cursor:pointer; outline:none;
+      box-shadow:0 0 30px #00ff50,0 0 80px rgba(0,255,80,0.4),0 0 160px rgba(0,255,80,0.15),inset 0 4px 12px rgba(255,255,255,0.2),inset 0 -4px 12px rgba(0,0,0,0.5);
+      user-select:none; position:relative; z-index:2;
+      animation:arrive 0.7s cubic-bezier(0.22,1,0.36,1) both;
+      transition:opacity 1s ease, transform 0.08s ease;
+    }
+    #goBtn:hover { transform:scale(1.06); }
+    #goBtn:active { transform:scale(0.94); }
+    @keyframes arrive { from{transform:scale(0.4);opacity:0} to{transform:scale(1);opacity:1} }
+
+    .overlay {
+      position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) scale(0.8);
+      font-family:'Black Ops One',sans-serif; letter-spacing:6px;
+      opacity:0; transition:opacity 0.4s ease, transform 0.4s ease;
+      z-index:20; user-select:none; pointer-events:none; text-align:center;
+    }
+    .overlay.visible { opacity:1; transform:translate(-50%,-50%) scale(1); }
+    #win       { font-size:72px; color:#ffd700; text-shadow:0 0 30px #ffd700,0 0 80px rgba(255,215,0,0.5); }
+    #backToStart {
+      font-size:52px; color:#ff3030;
+      text-shadow:0 0 30px #ff3030,0 0 80px rgba(255,48,48,0.5);
+      letter-spacing:2px; cursor:pointer;
+      animation: backPulse 1.2s ease-in-out infinite alternate;
+    }
+    #backToStart.visible { pointer-events:auto; }
+    @keyframes backPulse {
+      from { text-shadow:0 0 20px #ff3030,0 0 50px rgba(255,48,48,0.4); transform:translate(-50%,-50%) scale(1); }
+      to   { text-shadow:0 0 40px #ff5050,0 0 100px rgba(255,80,80,0.7); transform:translate(-50%,-50%) scale(1.05); }
+    }
+
+    /* GO button wrap + challenge subtitle */
+    #goBtn-wrap {
+      display:flex; flex-direction:column; align-items:center; gap:16px;
+      position:relative; z-index:2;
+    }
+    #hardModeBtn {
+      font-family:'Black Ops One',sans-serif; font-size:14px; color:#000;
+      background:linear-gradient(135deg, #ff4400, #ff0080);
+      border:none; border-radius:10px; padding:10px 22px;
+      cursor:pointer; letter-spacing:2px; user-select:none;
+      box-shadow:0 0 16px rgba(255,60,0,0.6), 0 0 40px rgba(255,0,80,0.3);
+      transition:transform 0.08s ease, box-shadow 0.08s ease;
+      animation:hardPulse 1.8s ease-in-out infinite alternate;
+    }
+    #hardModeBtn:hover { transform:scale(1.06); box-shadow:0 0 28px rgba(255,60,0,0.8), 0 0 60px rgba(255,0,80,0.5); }
+    #hardModeBtn:active { transform:scale(0.94); }
+    @keyframes hardPulse {
+      from { box-shadow:0 0 12px rgba(255,60,0,0.5),0 0 30px rgba(255,0,80,0.2); }
+      to   { box-shadow:0 0 24px rgba(255,60,0,0.9),0 0 60px rgba(255,0,80,0.5); }
+    }
+    #challenge {
+      font-family:'Black Ops One',sans-serif; font-size:22px; color:#ff6600;
+      text-shadow:0 0 14px #ff6600, 0 0 30px rgba(255,102,0,0.4);
+      letter-spacing:3px; cursor:pointer; user-select:none;
+      opacity:0; pointer-events:none;
+      transition:opacity 0.4s ease, transform 0.4s ease;
+      transform:translateY(-6px);
+      animation: challengePulse 1.4s ease-in-out infinite alternate;
+    }
+    #challenge.visible { opacity:1; pointer-events:auto; transform:translateY(0); }
+    @keyframes challengePulse {
+      from { text-shadow:0 0 10px #ff6600,0 0 20px rgba(255,102,0,0.3); }
+      to   { text-shadow:0 0 24px #ff8800,0 0 50px rgba(255,136,0,0.6); }
+    }
+
+    #countdown {
+      position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) scale(0.6);
+      font-family:'Black Ops One',sans-serif; font-size:120px; color:#fff;
+      text-shadow:0 0 40px #fff,0 0 100px rgba(255,255,255,0.4);
+      letter-spacing:8px; opacity:0; transition:opacity 0.15s ease,transform 0.15s ease;
+      z-index:30; user-select:none; pointer-events:none;
+    }
+    #countdown.pop { opacity:1; transform:translate(-50%,-50%) scale(1); }
+    #countdown.start { color:#00ff50; text-shadow:0 0 40px #00ff50,0 0 100px rgba(0,255,80,0.5); font-size:80px; }
+
+    #disco {
+      position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+      display:grid; gap:4px; z-index:1;
+      opacity:0; pointer-events:none; transition:opacity 0.4s ease;
+    }
+    #disco.visible { opacity:1; pointer-events:auto; }
+
+    .tile {
+      border-radius:50%; clip-path:circle(50%); cursor:pointer;
+      display:flex; align-items:center; justify-content:center;
+      font-size:26px; line-height:1; user-select:none;
+      animation: tileBounce var(--bounce-dur, 99999s) ease-in-out infinite;
+      animation-delay: var(--bounce-delay, 0s);
+    }
+    @keyframes tileBounce {
+      0%,100% { transform: translateY(0px) scale(1); }
+      50%      { transform: translateY(var(--bounce-height, -3px)) scale(1.04); }
+    }
+    .tile:hover { filter:brightness(1.3); }
+    .tile:active { transform:scale(0.92); }
+    .tile.pop { animation: tpop 0.3s ease-out; }
+    @keyframes tpop { 0%{transform:scale(1.35)} 100%{transform:scale(1)} }
+  </style>
+</head>
+<body>
+
+<div id="bg-text"></div>
+<canvas id="star-canvas"></canvas>
+<canvas id="flashlight-canvas"></canvas>
+<div id="flashlight-gui">
+  <div id="flashlight-icon">🔦</div>
+  <div id="flashlight-rotate-bar"></div>
+  <div id="flashlight-label">LIGHT</div>
+</div>
+<div id="magnet-gui">
+  <div id="magnet" title="Drag me!">🧲</div>
+  <div id="magnet-label">MAGNET</div>
+</div>
+<div id="repellor-gui">
+  <div id="repellor-icon">🔴</div>
+  <div id="repellor-label">REPELLOR</div>
+</div>
+</div>
+<div id="timer"></div>
+<div id="countdown"></div>
+<div id="goBtn-wrap">
+  <button id="goBtn">GO!</button>
+  <div id="challenge">Challenge mode?</div>
+  <button id="hardModeBtn">⚡ HARD MODE</button>
+</div>
+<div id="win"          class="overlay">WIN!!</div>
+<div id="backToStart"  class="overlay">GO BACK TO START</div>
+<div id="disco"></div>
+
+<script>
+  /* STARFIELD */
+  const starCanvas = document.getElementById('star-canvas');
+  const starCtx = starCanvas.getContext('2d');
+  const SW = starCanvas.width  = window.innerWidth;
+  const SH = starCanvas.height = window.innerHeight;
+
+  // --- deep space background ---
+  const bgGrad = starCtx.createRadialGradient(SW*0.4, SH*0.4, 0, SW*0.5, SH*0.5, SW*0.9);
+  bgGrad.addColorStop(0,   '#06061a');
+  bgGrad.addColorStop(0.5, '#020210');
+  bgGrad.addColorStop(1,   '#000000');
+  starCtx.fillStyle = bgGrad;
+  starCtx.fillRect(0, 0, SW, SH);
+
+  // --- Milky Way band ---
+  const mwAngle = Math.PI * 0.28;
+  starCtx.save();
+  starCtx.translate(SW*0.5, SH*0.5);
+  starCtx.rotate(mwAngle);
+  const mwW = SW * 1.6, mwH = SH * 0.55;
+  const mwGrad = starCtx.createLinearGradient(0, -mwH/2, 0, mwH/2);
+  mwGrad.addColorStop(0,    'rgba(20,15,50,0)');
+  mwGrad.addColorStop(0.25, 'rgba(50,35,100,0.09)');
+  mwGrad.addColorStop(0.45, 'rgba(90,65,160,0.18)');
+  mwGrad.addColorStop(0.5,  'rgba(110,80,180,0.22)');
+  mwGrad.addColorStop(0.55, 'rgba(90,65,160,0.18)');
+  mwGrad.addColorStop(0.75, 'rgba(50,35,100,0.09)');
+  mwGrad.addColorStop(1,    'rgba(20,15,50,0)');
+  starCtx.fillStyle = mwGrad;
+  starCtx.fillRect(-mwW/2, -mwH/2, mwW, mwH);
+  // inner bright core
+  const mwCore = starCtx.createLinearGradient(0, -mwH*0.1, 0, mwH*0.1);
+  mwCore.addColorStop(0,   'rgba(180,150,255,0)');
+  mwCore.addColorStop(0.5, 'rgba(200,170,255,0.09)');
+  mwCore.addColorStop(1,   'rgba(180,150,255,0)');
+  starCtx.fillStyle = mwCore;
+  starCtx.fillRect(-mwW/2, -mwH*0.1, mwW, mwH*0.2);
+  starCtx.restore();
+
+  // --- nebula clouds ---
+  const nebulas = [
+    {x:SW*0.15, y:SH*0.2,  r:220, c:'rgba(80,0,140,',  op:0.13},
+    {x:SW*0.8,  y:SH*0.15, r:180, c:'rgba(0,50,160,',  op:0.11},
+    {x:SW*0.7,  y:SH*0.75, r:250, c:'rgba(0,90,110,',  op:0.10},
+    {x:SW*0.3,  y:SH*0.8,  r:200, c:'rgba(100,20,80,', op:0.12},
+    {x:SW*0.55, y:SH*0.4,  r:160, c:'rgba(20,0,100,',  op:0.08},
+    {x:SW*0.9,  y:SH*0.5,  r:190, c:'rgba(0,60,80,',   op:0.09},
+    {x:SW*0.1,  y:SH*0.6,  r:170, c:'rgba(60,0,100,',  op:0.10},
+    {x:SW*0.45, y:SH*0.1,  r:140, c:'rgba(130,30,0,',  op:0.07},
+  ];
+  nebulas.forEach(n => {
+    const g = starCtx.createRadialGradient(n.x,n.y,0, n.x,n.y,n.r);
+    g.addColorStop(0, n.c+n.op+')');
+    g.addColorStop(1, n.c+'0)');
+    starCtx.fillStyle = g;
+    starCtx.beginPath(); starCtx.arc(n.x,n.y,n.r,0,Math.PI*2); starCtx.fill();
+  });
+
+
+  // --- BLACK HOLE (static background) ---
+  const bhx = SW*0.78, bhy = SH*0.28, bhR = 38;
+  for (let ring=5;ring>=0;ring--) {
+    const rr = bhR + ring*22;
+    const g = starCtx.createRadialGradient(bhx,bhy,bhR*0.6,bhx,bhy,rr);
+    const cols = ['rgba(255,140,0,','rgba(255,80,0,','rgba(180,40,0,','rgba(100,20,0,','rgba(50,10,20,','rgba(20,5,10,'];
+    g.addColorStop(0, cols[ring]+'0.35)'); g.addColorStop(0.4, cols[ring]+'0.15)'); g.addColorStop(1, cols[ring]+'0)');
+    starCtx.fillStyle=g; starCtx.beginPath(); starCtx.arc(bhx,bhy,rr,0,Math.PI*2); starCtx.fill();
+  }
+  starCtx.beginPath(); starCtx.arc(bhx,bhy,bhR*1.35,0,Math.PI*2);
+  starCtx.strokeStyle='rgba(255,160,30,0.55)'; starCtx.lineWidth=5; starCtx.stroke();
+  starCtx.beginPath(); starCtx.arc(bhx,bhy,bhR*1.35,0,Math.PI*2);
+  starCtx.strokeStyle='rgba(255,220,100,0.25)'; starCtx.lineWidth=12; starCtx.stroke();
+  starCtx.beginPath(); starCtx.arc(bhx,bhy,bhR,0,Math.PI*2);
+  starCtx.fillStyle='#000'; starCtx.fill();
+
+  // --- STARS ---
+  const starColors = ['#ffffff','#ffffff','#ffffff','#ffffff','#ffe8c0','#c8d8ff','#ffddaa','#aaddff'];
+  for (let i = 0; i < 1200; i++) {
+    const x = Math.random()*SW, y = Math.random()*SH;
+    const big = Math.random() < 0.04;
+    const med = Math.random() < 0.12;
+    const r = big ? 1.5+Math.random()*1.5 : med ? 0.7+Math.random()*0.8 : 0.15+Math.random()*0.5;
+    const op = big ? 0.7+Math.random()*0.3 : 0.3+Math.random()*0.6;
+    const col = starColors[Math.floor(Math.random()*starColors.length)];
+    starCtx.globalAlpha = op;
+    starCtx.fillStyle = col;
+    starCtx.beginPath(); starCtx.arc(x,y,r,0,Math.PI*2); starCtx.fill();
+    // cross flare on big stars
+    if (big) {
+      starCtx.globalAlpha = op*0.4;
+      starCtx.strokeStyle = col; starCtx.lineWidth = 0.5;
+      starCtx.beginPath();
+      starCtx.moveTo(x-r*5,y); starCtx.lineTo(x+r*5,y);
+      starCtx.moveTo(x,y-r*5); starCtx.lineTo(x,y+r*5);
+      starCtx.stroke();
+    }
+  }
+  starCtx.globalAlpha = 1;
+
+  // Milky Way dense star field — tiny dots along the band
+  starCtx.save();
+  starCtx.translate(SW*0.5, SH*0.5);
+  starCtx.rotate(mwAngle);
+  for (let i = 0; i < 600; i++) {
+    const bx = (Math.random()-0.5)*mwW;
+    const by = (Math.random()-0.5)*mwH*0.4 * (0.3+Math.random()*0.7);
+    const bop = Math.random()*0.4;
+    starCtx.globalAlpha = bop;
+    starCtx.fillStyle = '#ffffff';
+    starCtx.beginPath(); starCtx.arc(bx,by,Math.random()*0.6,0,Math.PI*2); starCtx.fill();
+  }
+  starCtx.restore();
+  starCtx.globalAlpha = 1;
+
+
+  const PHRASES = ['Click the fruits!','Do it fast!','Hurry up!','Match the colors!','Go go go!','Tap tap tap!','You can do it!','Faster!!','One color!','Keep clicking!',"Don't stop!",'Almost there!','Switch it up!','Time is ticking!','Move it!','Come on!!','Click click click!','Win the game!','Pick a color!',"Let's go!!",'No time to waste!','Get it done!','Focus!!','Keep going!'];
+  const BGCOLORS = ['rgba(255,32,32,VAL)','rgba(255,128,0,VAL)','rgba(255,230,0,VAL)','rgba(0,200,60,VAL)','rgba(30,140,255,VAL)','rgba(160,40,240,VAL)'];
+  const bgEl = document.getElementById('bg-text');
+  const phraseData = [];
+  const W = window.innerWidth, H = window.innerHeight;
+
+  function addPhrase() {
+    const s = document.createElement('span');
+    s.className = 'phrase';
+    s.textContent = PHRASES[Math.floor(Math.random()*PHRASES.length)];
+    const op = (0.55+Math.random()*0.35).toFixed(2);
+    const fontSize = 11+Math.floor(Math.random()*20);
+    const doesSpin = Math.random() < 0.5;
+    s.style.cssText = `font-size:${fontSize}px;color:${BGCOLORS[Math.floor(Math.random()*BGCOLORS.length)].replace('VAL',op)};transform-origin:center center;`;
+    bgEl.appendChild(s);
+    const approxW = s.textContent.length * fontSize * 0.62;
+    const approxH = fontSize * 1.4;
+    const x = Math.random() * Math.max(1, W - approxW);
+    const y = Math.random() * Math.max(1, H - approxH);
+    const rot = (-20+Math.random()*40);
+    const angle = Math.random() * Math.PI * 2;
+    s.style.left = x+'px';
+    s.style.top  = y+'px';
+    s.style.transform = `rotate(${rot}deg)`;
+    const p = {
+      el: s, x, y, rot,
+      vx: Math.cos(angle), vy: Math.sin(angle) * 0.5,
+      approxW, approxH, doesSpin,
+      spinSpeed: doesSpin ? (0.25 + Math.random()*0.45) * (Math.random()<0.5?1:-1) : 0,
+      fontSize, dragging:false, dragOffX:0, dragOffY:0, prevX:0, prevY:0,
+      // swing state
+      swinging:false,
+      pivotX:0, pivotY:0,
+      swingAngle:0, swingLen:0, swingVel:0,
+      frozen:false,
+    };
+    phraseData.push(p);
+
+    // drag events
+
+
+
+    s.addEventListener('mousedown', e => {
+      e.stopPropagation();
+      p.swinging = true; p.dragging = false;
+      s.classList.add('dragging');
+      p.pivotX = e.clientX; p.pivotY = e.clientY;
+      p.swingLen = Math.max(p.approxW * 0.6, 40);
+      const pcx = p.x + p.approxW/2, pcy = p.y + p.approxH/2;
+      p.swingAngle = Math.atan2(pcy - p.pivotY, pcx - p.pivotX);
+      const tx=-Math.sin(p.swingAngle), ty=Math.cos(p.swingAngle);
+      p.swingVel = (p.vx*tx + p.vy*ty) / Math.max(p.swingLen,1);
+    });
+    s.addEventListener('touchstart', e => {
+      e.stopPropagation();
+      const t = e.touches[0];
+      p.swinging = true; p.dragging = false;
+      s.classList.add('dragging');
+      p.pivotX = t.clientX; p.pivotY = t.clientY;
+      p.swingLen = Math.max(p.approxW * 0.6, 40);
+      const pcx = p.x + p.approxW/2, pcy = p.y + p.approxH/2;
+      p.swingAngle = Math.atan2(pcy - p.pivotY, pcx - p.pivotX);
+      const tx2=-Math.sin(p.swingAngle), ty2=Math.cos(p.swingAngle);
+      p.swingVel = (p.vx*tx2 + p.vy*ty2) / Math.max(p.swingLen,1);
+    }, {passive:true});
+    return p;
+  }
+
+  for (let i = 0; i < 365; i++) addPhrase();
+
+
+  // global move/up handlers
+  window.addEventListener('mousemove', e => {
+    phraseData.forEach(p => { if(p.dragging) { const ex=e.clientX,ey=e.clientY; const nx=ex-p.dragOffX,ny=ey-p.dragOffY; p.vx=(nx-p.x)*0.4; p.vy=(ny-p.y)*0.4; p.x=nx; p.y=ny; } });
+  });
+  window.addEventListener('touchmove', e => {
+    const t=e.touches[0];
+    phraseData.forEach(p => { if(p.dragging) { const nx=t.clientX-p.dragOffX,ny=t.clientY-p.dragOffY; p.vx=(nx-p.x)*0.4; p.vy=(ny-p.y)*0.4; p.x=nx; p.y=ny; } });
+  }, {passive:true});
+  window.addEventListener('mouseup',   () => phraseData.forEach(p => { if(p.dragging){ p.dragging=false; p.el.classList.remove('dragging'); const mag=Math.sqrt(p.vx*p.vx+p.vy*p.vy); if(mag>8){p.vx=p.vx/mag*8;p.vy=p.vy/mag*8;} } }));
+  window.addEventListener('touchend',  () => phraseData.forEach(p => { if(p.dragging){ p.dragging=false; p.el.classList.remove('dragging'); const mag=Math.sqrt(p.vx*p.vx+p.vy*p.vy); if(mag>8){p.vx=p.vx/mag*8;p.vy=p.vy/mag*8;} } }));
+
+  let targetSpeed = 0, actualSpeed = 0;
+  const MAX_SPD = W / 600;
+
+  /* MAGNET */
+  const magnetEl  = document.getElementById('magnet');
+  const magnetGui = document.getElementById('magnet-gui');
+  let magnet = {
+    x: 18 + magnetGui.offsetWidth/2,  // center of gui panel
+    y: window.innerHeight/2,
+    active: false,
+    dragging: false,
+    dragOffX: 0, dragOffY: 0,
+  };
+
+  /* FLASHLIGHT */
+  const flashCanvas = document.getElementById('flashlight-canvas');
+  const flashCtx = flashCanvas.getContext('2d');
+  const flashGui = document.getElementById('flashlight-gui');
+  const flashIcon = document.getElementById('flashlight-icon');
+  const flashBar = document.getElementById('flashlight-rotate-bar');
+
+  flashCanvas.width = W; flashCanvas.height = H;
+
+  const flash = {
+    x: 18 + flashGui.offsetWidth/2,
+    y: window.innerHeight/2 - 140,
+    angle: 0,        // direction beam points (radians)
+    spread: 18,      // half-angle of beam in degrees
+    length: 600,     // beam length
+    on: false,
+    dragging: false,
+    rotating: false,
+    dragOffX: 0, dragOffY: 0,
+    rotStartX: 0, rotStartAngle: 0,
+  };
+
+  function drawFlashlight() {
+    flashCtx.clearRect(0, 0, W, H);
+    if (!flash.on) return;
+
+    const tipX = flash.x, tipY = flash.y;
+    const halfSpread = (flash.spread * Math.PI) / 180;
+    const a1 = flash.angle - halfSpread;
+    const a2 = flash.angle + halfSpread;
+    const ex1 = tipX + Math.cos(a1) * flash.length;
+    const ey1 = tipY + Math.sin(a1) * flash.length;
+    const ex2 = tipX + Math.cos(a2) * flash.length;
+    const ey2 = tipY + Math.sin(a2) * flash.length;
+
+    flashCtx.beginPath();
+    flashCtx.moveTo(tipX, tipY);
+    flashCtx.lineTo(ex1, ey1);
+    flashCtx.arc(tipX, tipY, flash.length, a1, a2);
+    flashCtx.lineTo(tipX, tipY);
+    flashCtx.closePath();
+    flashCtx.fillStyle = 'white';
+    flashCtx.fill();
+  }
+
+  // drag the whole panel
+  flashGui.addEventListener('mousedown', e => {
+    if (e.target === flashBar) return; // let rotate bar handle it
+    flash.dragging = true;
+    flashIcon.classList.add('active');
+    const rect = flashGui.getBoundingClientRect();
+    flash.dragOffX = e.clientX - rect.left;
+    flash.dragOffY = e.clientY - rect.top;
+    e.preventDefault();
+  });
+  flashGui.addEventListener('touchstart', e => {
+    if (e.target === flashBar) return;
+    flash.dragging = true;
+    flashIcon.classList.add('active');
+    const rect = flashGui.getBoundingClientRect();
+    const t = e.touches[0];
+    flash.dragOffX = t.clientX - rect.left;
+    flash.dragOffY = t.clientY - rect.top;
+  }, {passive:true});
+
+  // rotate bar — drag horizontally to rotate beam
+  flashBar.addEventListener('mousedown', e => {
+    flash.rotating = true;
+    flash.rotStartX = e.clientX;
+    flash.rotStartAngle = flash.angle;
+    e.preventDefault(); e.stopPropagation();
+  });
+  flashBar.addEventListener('touchstart', e => {
+    flash.rotating = true;
+    flash.rotStartX = e.touches[0].clientX;
+    flash.rotStartAngle = flash.angle;
+    e.stopPropagation();
+  }, {passive:true});
+
+  // click icon to toggle on/off
+  flashIcon.addEventListener('click', e => {
+    e.stopPropagation();
+    flash.on = !flash.on;
+    flashIcon.textContent = flash.on ? '🔦' : '🔦';
+    flashIcon.style.opacity = flash.on ? '1' : '0.4';
+    drawFlashlight();
+  });
+
+  function updateFlashPos(cx, cy) {
+    if (!flash.dragging) return;
+    const nx = cx - flash.dragOffX;
+    const ny = cy - flash.dragOffY;
+    flashGui.style.left = nx + 'px';
+    flashGui.style.top  = ny + 'px';
+    flashGui.style.transform = 'none';
+    const rect = flashGui.getBoundingClientRect();
+    flash.x = rect.left + rect.width/2;
+    flash.y = rect.top  + rect.height/2;
+    drawFlashlight();
+  }
+  function updateFlashRot(cx) {
+    if (!flash.rotating) return;
+    const dx = cx - flash.rotStartX;
+    flash.angle = flash.rotStartAngle + dx * 0.015;
+    drawFlashlight();
+  }
+  function releaseFlash() {
+    flash.dragging = false; flash.rotating = false;
+    flashIcon.classList.remove('active');
+  }
+
+  // init position
+  setTimeout(() => {
+    const rect = flashGui.getBoundingClientRect();
+    flash.x = rect.left + rect.width/2;
+    flash.y = rect.top  + rect.height/2;
+    flashIcon.style.opacity = '0.4'; // starts off
+    drawFlashlight();
+  }, 120);
+
+  // MAGNET
+  magnetGui.addEventListener('mousedown', e => {
+    magnet.dragging = true;
+    magnet.active   = true;
+    magnetEl.classList.add('active');
+    const rect = magnetGui.getBoundingClientRect();
+    magnet.dragOffX = e.clientX - rect.left;
+    magnet.dragOffY = e.clientY - rect.top;
+    e.preventDefault();
+  });
+  magnetGui.addEventListener('touchstart', e => {
+    magnet.dragging = true;
+    magnet.active   = true;
+    magnetEl.classList.add('active');
+    const rect = magnetGui.getBoundingClientRect();
+    const t = e.touches[0];
+    magnet.dragOffX = t.clientX - rect.left;
+    magnet.dragOffY = t.clientY - rect.top;
+  }, {passive:true});
+
+  function moveMagnet(cx, cy) {
+    if (!magnet.dragging) return;
+    const nx = cx - magnet.dragOffX;
+    const ny = cy - magnet.dragOffY;
+    magnetGui.style.left = nx + 'px';
+    magnetGui.style.top  = ny + 'px';
+    magnetGui.style.transform = 'none';
+    // magnet center = panel top-left + half panel size
+    const rect = magnetGui.getBoundingClientRect();
+    magnet.x = rect.left + rect.width/2;
+    magnet.y = rect.top  + rect.height/2;
+  }
+  function releaseMagnet() {
+    if (!magnet.dragging) return;
+    magnet.dragging = false;
+    magnetEl.classList.remove('active');
+
+    // explode phrases that are close to the magnet
+    const EXPLODE_RADIUS = 120;
+    const EXPLODE_STRENGTH = 60;
+    phraseData.forEach(p => {
+      const pcx = p.x + p.approxW/2;
+      const pcy = p.y + p.approxH/2;
+      const dx = pcx - magnet.x;
+      const dy = pcy - magnet.y;
+      const dist = Math.sqrt(dx*dx + dy*dy);
+      if (dist < EXPLODE_RADIUS && dist > 0.1) {
+        // the closer, the harder the kick
+        const force = EXPLODE_STRENGTH * (1 - dist/EXPLODE_RADIUS);
+        p.vx = (dx/dist) * force;
+        p.vy = (dy/dist) * force;
+      } else if (dist <= 0.1) {
+        // exactly on top — random direction
+        const angle = Math.random() * Math.PI * 2;
+        p.vx = Math.cos(angle) * EXPLODE_STRENGTH;
+        p.vy = Math.sin(angle) * EXPLODE_STRENGTH;
+      }
+    });
+
+    magnet.active = false;
+  }
+
+  /* REPELLOR — exact opposite of magnet */
+  const repellorGui  = document.getElementById('repellor-gui');
+  const repellorIcon = document.getElementById('repellor-icon');
+  const repellor = {
+    x: 18 + repellorGui.offsetWidth/2,
+    y: window.innerHeight/2 + 140,
+    active: false, dragging: false,
+    dragOffX: 0, dragOffY: 0,
+    supernova: false, supernovaPhase: null,
+  };
+
+  repellorGui.addEventListener('mousedown', e => {
+    repellor.dragging = true; repellor.active = true;
+    repellorIcon.classList.add('active');
+    const rect = repellorGui.getBoundingClientRect();
+    repellor.dragOffX = e.clientX - rect.left;
+    repellor.dragOffY = e.clientY - rect.top;
+    e.preventDefault();
+  });
+  repellorGui.addEventListener('touchstart', e => {
+    repellor.dragging = true; repellor.active = true;
+    repellorIcon.classList.add('active');
+    const rect = repellorGui.getBoundingClientRect();
+    const t = e.touches[0];
+    repellor.dragOffX = t.clientX - rect.left;
+    repellor.dragOffY = t.clientY - rect.top;
+  }, {passive:true});
+
+  function moveRepellor(cx, cy) {
+    if (!repellor.dragging) return;
+    const nx = cx - repellor.dragOffX;
+    const ny = cy - repellor.dragOffY;
+    repellorGui.style.left = nx + 'px';
+    repellorGui.style.top  = ny + 'px';
+    repellorGui.style.transform = 'none';
+    const rect = repellorGui.getBoundingClientRect();
+    repellor.x = rect.left + rect.width/2;
+    repellor.y = rect.top  + rect.height/2;
+  }
+  function releaseRepellor() {
+    if (!repellor.dragging) return;
+    repellor.dragging = false;
+    repellor.active = false;
+    repellorIcon.classList.remove('active');
+
+    // SUPERNOVA: pull in → freeze+shake → BLAST
+    repellor.supernova = true;
+    repellor.supernovaPhase = 'pull';
+    repellor.frozenPhrases = new Set(); // tracks which phrases have arrived and are frozen
+
+    // Check every frame if all (or enough) phrases have arrived — handled in animatePhrases
+    // After 3s of pulling, force the shake+blast regardless
+    repellor.supernovaTimer = setTimeout(() => {
+      // freeze ALL phrases in their current positions — no teleporting
+      phraseData.forEach(p => {
+        p.frozen = true; p.vx = 0; p.vy = 0;
+      });
+      repellor.supernovaPhase = 'shake';
+      repellorIcon.style.animation = 'repellorShake 0.08s ease-in-out infinite alternate';
+      repellorIcon.style.filter = 'drop-shadow(0 0 30px #ff0000) drop-shadow(0 0 60px #ff4400)';
+      setTimeout(() => {
+        repellor.supernovaPhase = 'blast';
+        repellorIcon.style.animation = '';
+        repellorIcon.style.filter = '';
+        phraseData.forEach(p => {
+          p.frozen = false;
+          const pcx = p.x + p.approxW/2, pcy = p.y + p.approxH/2;
+          const dx = pcx - repellor.x, dy = pcy - repellor.y;
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist > 0) {
+            const force = 80 + 200 / Math.max(dist, 10);
+            p.vx = (dx/dist) * force;
+            p.vy = (dy/dist) * force;
+          } else {
+            const a = Math.random()*Math.PI*2;
+            p.vx = Math.cos(a)*80; p.vy = Math.sin(a)*80;
+          }
+        });
+        repellor.frozenPhrases = new Set();
+        setTimeout(() => { repellor.supernova = false; repellor.supernovaPhase = null; }, 200);
+      }, 2000);
+    }, 6000);
+  }
+
+  setTimeout(() => {
+    const rect = repellorGui.getBoundingClientRect();
+    repellor.x = rect.left + rect.width/2;
+    repellor.y = rect.top  + rect.height/2;
+  }, 130);
+
+  window.addEventListener('mousemove', e => {
+    updateFlashPos(e.clientX, e.clientY);
+    updateFlashRot(e.clientX);
+    moveMagnet(e.clientX, e.clientY);
+    moveRepellor(e.clientX, e.clientY);
+    phraseData.forEach(p => {
+      if (p.dragging) {
+        const nx=e.clientX-p.dragOffX, ny=e.clientY-p.dragOffY;
+        p.vx=(nx-p.x)*0.4; p.vy=(ny-p.y)*0.4; p.x=nx; p.y=ny;
+      }
+      if (p.swinging) {
+        const oldPx=p.pivotX, oldPy=p.pivotY;
+        p.pivotX=e.clientX; p.pivotY=e.clientY;
+        // how much did the pivot move?
+        const dpx=p.pivotX-oldPx, dpy=p.pivotY-oldPy;
+        // project pivot delta onto tangent of the arm to get angular impulse
+        const tx=-Math.sin(p.swingAngle), ty=Math.cos(p.swingAngle);
+        const tangentialDelta = (dpx*tx + dpy*ty);
+        p.swingVel += tangentialDelta / Math.max(p.swingLen, 1) * 0.6;
+      }
+    });
+  });
+  window.addEventListener('touchmove', e => {
+    const t=e.touches[0];
+    updateFlashPos(t.clientX, t.clientY);
+    updateFlashRot(t.clientX);
+    moveMagnet(t.clientX, t.clientY);
+    moveRepellor(t.clientX, t.clientY);
+    phraseData.forEach(p => {
+      if (p.dragging) {
+        const nx=t.clientX-p.dragOffX, ny=t.clientY-p.dragOffY;
+        p.vx=(nx-p.x)*0.4; p.vy=(ny-p.y)*0.4; p.x=nx; p.y=ny;
+      }
+      if (p.swinging) {
+        const oldPx=p.pivotX, oldPy=p.pivotY;
+        p.pivotX=t.clientX; p.pivotY=t.clientY;
+        const dpx=p.pivotX-oldPx, dpy=p.pivotY-oldPy;
+        const tx=-Math.sin(p.swingAngle), ty=Math.cos(p.swingAngle);
+        const tangentialDelta=(dpx*tx+dpy*ty);
+        p.swingVel += tangentialDelta / Math.max(p.swingLen,1) * 0.6;
+      }
+    });
+  }, {passive:true});
+  window.addEventListener('mouseup', () => {
+    releaseFlash(); releaseMagnet(); releaseRepellor();
+    phraseData.forEach(p => {
+      if (p.dragging) { p.dragging=false; p.el.classList.remove('dragging'); const m=Math.sqrt(p.vx*p.vx+p.vy*p.vy); if(m>8){p.vx=p.vx/m*8;p.vy=p.vy/m*8;} }
+      if (p.swinging) {
+        p.swinging=false; p.el.classList.remove('dragging');
+        // tangential velocity at release: v = ω × r, perpendicular to arm
+        const tangentX = -Math.sin(p.swingAngle) * p.swingVel * p.swingLen;
+        const tangentY =  Math.cos(p.swingAngle) * p.swingVel * p.swingLen;
+        p.vx = tangentX; p.vy = tangentY;
+        const m=Math.sqrt(p.vx*p.vx+p.vy*p.vy); if(m>40){p.vx=p.vx/m*40;p.vy=p.vy/m*40;}
+      }
+    });
+  });
+  window.addEventListener('touchend', () => {
+    releaseFlash(); releaseMagnet(); releaseRepellor();
+    phraseData.forEach(p => {
+      if (p.dragging) { p.dragging=false; p.el.classList.remove('dragging'); const m=Math.sqrt(p.vx*p.vx+p.vy*p.vy); if(m>8){p.vx=p.vx/m*8;p.vy=p.vy/m*8;} }
+      if (p.swinging) {
+        p.swinging=false; p.el.classList.remove('dragging');
+        const tangentX = -Math.sin(p.swingAngle) * p.swingVel * p.swingLen;
+        const tangentY =  Math.cos(p.swingAngle) * p.swingVel * p.swingLen;
+        p.vx = tangentX; p.vy = tangentY;
+        const m=Math.sqrt(p.vx*p.vx+p.vy*p.vy); if(m>40){p.vx=p.vx/m*40;p.vy=p.vy/m*40;}
+      }
+    });
+  });
+
+  // init magnet center from initial panel position
+  setTimeout(() => {
+    const rect = magnetGui.getBoundingClientRect();
+    magnet.x = rect.left + rect.width/2;
+    magnet.y = rect.top  + rect.height/2;
+  }, 100);
+
+  // Cached obstacle circles (GO button + tiles) — refreshed every 30 frames
+  let obstacleCircles = [];
+  let obstacleFrameCount = 0;
+
+  function refreshObstacles() {
+    obstacleCircles = [];
+    const goBtn = document.getElementById('goBtn');
+    if (goBtn) {
+      const r = goBtn.getBoundingClientRect();
+      obstacleCircles.push({ cx: r.left+r.width/2, cy: r.top+r.height/2, r: r.width/2 });
+    }
+    // one big circle enclosing the whole tile grid
+    const tiles = document.querySelectorAll('.tile');
+    if (tiles.length > 0) {
+      const disco = document.getElementById('disco');
+      const r = disco.getBoundingClientRect();
+      const cx = r.left + r.width/2;
+      const cy = r.top  + r.height/2;
+      const radius = Math.max(r.width, r.height) / 2 + 8;
+      obstacleCircles.push({ cx, cy, r: radius });
+    }
+  }
+
+  function animatePhrases() {
+    actualSpeed += (targetSpeed - actualSpeed) * 0.008;
+    const spd = actualSpeed * MAX_SPD;
+    const spinScale = 1 + actualSpeed * 6;
+
+    if (obstacleFrameCount++ % 30 === 0) refreshObstacles();
+
+    phraseData.forEach(p => {
+      let displayRot;
+
+      if (p.swinging) {
+        p.swingVel *= 0.999;
+        p.swingAngle += p.swingVel;
+        const pcx = p.pivotX + Math.cos(p.swingAngle) * p.swingLen;
+        const pcy = p.pivotY + Math.sin(p.swingAngle) * p.swingLen;
+        p.x = pcx - p.approxW/2;
+        p.y = pcy - p.approxH/2;
+        p.rot = p.swingAngle * (180/Math.PI);
+        displayRot = p.rot;
+        p.el.style.left = p.x+'px';
+        p.el.style.top  = p.y+'px';
+
+      } else if (p.dragging) {
+        displayRot = p.rot;
+        p.el.style.left = p.x+'px';
+        p.el.style.top  = p.y+'px';
+
+      } else {
+        if (p.doesSpin) p.rot += p.spinSpeed * spinScale;
+        displayRot = p.rot;
+
+        p.vx *= 0.998;
+        p.vy *= 0.998;
+
+        if (magnet.active) {
+          const pcx = p.x + p.approxW/2;
+          const pcy = p.y + p.approxH/2;
+          const dx  = magnet.x - pcx;
+          const dy  = magnet.y - pcy;
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist > 1) {
+            const force = 180 / dist;
+            p.vx += (dx/dist) * force * 0.016;
+            p.vy += (dy/dist) * force * 0.016;
+          }
+        }
+
+        if (repellor.active) {
+          const pcx = p.x + p.approxW/2;
+          const pcy = p.y + p.approxH/2;
+          const dx  = repellor.x - pcx;
+          const dy  = repellor.y - pcy;
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist > 1) {
+            const force = 180 / dist;
+            p.vx -= (dx/dist) * force * 0.016;
+            p.vy -= (dy/dist) * force * 0.016;
+          }
+        }
+
+        // supernova phases
+        if (repellor.supernova && repellor.supernovaPhase === 'pull') {
+          const pcx = p.x + p.approxW/2;
+          const pcy = p.y + p.approxH/2;
+          const dx = repellor.x - pcx, dy = repellor.y - pcy;
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist < 50) {
+            p.frozen = true;
+            p.vx = 0; p.vy = 0;
+            p.x = repellor.x - p.approxW/2 + (Math.random()-0.5)*20;
+            p.y = repellor.y - p.approxH/2 + (Math.random()-0.5)*20;
+          } else if (!p.frozen) {
+            // cancel friction during pull so speed builds naturally
+            p.vx /= 0.998;
+            p.vy /= 0.998;
+            // gentle constant acceleration toward repellor
+            p.vx += (dx/dist) * 0.15;
+            p.vy += (dy/dist) * 0.15;
+            // soft speed cap so distant ones don't rocket in
+            const spd2 = Math.sqrt(p.vx*p.vx+p.vy*p.vy);
+            if (spd2 > 6) { p.vx = p.vx/spd2*6; p.vy = p.vy/spd2*6; }
+          }
+        }
+
+        if (repellor.supernova && (repellor.supernovaPhase === 'shake' || repellor.supernovaPhase === 'blast') && p.frozen) {
+          p.vx = 0; p.vy = 0;
+          if (repellor.supernovaPhase === 'shake') {
+            // jitter around their frozen spot, not the repellor center
+            p.el.style.left = (p.x + (Math.random()-0.5)*10)+'px';
+            p.el.style.top  = (p.y + (Math.random()-0.5)*10)+'px';
+            p.el.style.transform = `rotate(${displayRot}deg)`;
+            return;
+          }
+        }
+
+        if (p.frozen && repellor.supernovaPhase !== 'blast') {
+          p.vx = 0; p.vy = 0;
+          p.el.style.left = p.x+'px';
+          p.el.style.top  = p.y+'px';
+          p.el.style.transform = `rotate(${displayRot}deg)`;
+          return;
+        }
+        if (p.frozen && repellor.supernovaPhase === 'blast') {
+          p.frozen = false;
+        }
+
+        const mag = Math.sqrt(p.vx*p.vx + p.vy*p.vy);
+        const ux = mag > 0.001 ? p.vx/mag : 0;
+        const uy = mag > 0.001 ? p.vy/mag : 0;
+        p.x += p.vx + ux * spd;
+        p.y += p.vy + uy * spd;
+        if (p.x < 0)           { p.x = 0;           p.vx =  Math.abs(p.vx); }
+        if (p.x > W-p.approxW) { p.x = W-p.approxW; p.vx = -Math.abs(p.vx); }
+        if (p.y < 0)           { p.y = 0;           p.vy =  Math.abs(p.vy); }
+        if (p.y > H-p.approxH) { p.y = H-p.approxH; p.vy = -Math.abs(p.vy); }
+
+        // collide with cached obstacle circles
+        const pcx = p.x + p.approxW/2, pcy = p.y + p.approxH/2;
+        const pR = p.approxW * 0.3;
+        for (const o of obstacleCircles) {
+          const dx = pcx - o.cx, dy = pcy - o.cy;
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          const minD = o.r + pR;
+          if (dist < minD && dist > 0) {
+            const nx = dx/dist, ny = dy/dist;
+            // push out
+            p.x += nx * (minD - dist);
+            p.y += ny * (minD - dist);
+            // reflect velocity
+            const dot = p.vx*nx + p.vy*ny;
+            if (dot < 0) { p.vx -= 2*dot*nx; p.vy -= 2*dot*ny; }
+          }
+        }
+
+        p.el.style.left = p.x+'px';
+        p.el.style.top  = p.y+'px';
+      }
+
+      p.el.style.transform = `rotate(${displayRot}deg)`;
+    });
+
+    requestAnimationFrame(animatePhrases);
+  }
+  animatePhrases();
+
+  function setPhraseUrgency(seconds) {
+    targetSpeed = Math.max(0, Math.min(1, (50 - seconds) / 40));
+  }
+  function resetPhraseSpeed() { targetSpeed = 0; }
+
+  /* GAME */
+  const SLOTS = [
+    {color:'#e01010',fruit:'🍎'},{color:'#ff8000',fruit:'🍊'},
+    {color:'#ffe600',fruit:'🍋'},{color:'#00aa33',fruit:'🥭'},
+    {color:'#1a7fff',fruit:'🍓'},{color:'#8822ee',fruit:'🍍'},
+  ];
+  const STAGES = [2,3,4,5];
+  let stageIndex=0, tileEls=[], gameActive=false, winPending=false, clickCount=0;
+  let hardMode = false;
+
+  const NORMAL_TIMES = {2:60, 3:60, 4:60, 5:60, 7:105};
+  const HARD_TIMES   = {2:15, 3:30, 4:45, 5:60, 7:75};
+
+  const goBtnContainer = document.getElementById('goBtn');
+  const discoEl    = document.getElementById('disco');
+  const timerEl    = document.getElementById('timer');
+  const countdownEl= document.getElementById('countdown');
+  const winEl      = document.getElementById('win');
+  const challengeEl= document.getElementById('challenge');
+  const backToStartEl = document.getElementById('backToStart');
+
+  function shuffle(arr) {
+    for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+    return arr;
+  }
+
+  function showCountdown(cb) {
+    const steps=['3','2','1','START!'];
+    let i=0;
+    function tick(){
+      countdownEl.classList.remove('pop','start');
+      countdownEl.textContent=steps[i];
+      if(steps[i]==='START!') countdownEl.classList.add('start');
+      void countdownEl.offsetWidth;
+      countdownEl.classList.add('pop');
+      i++;
+      if(i<steps.length){ setTimeout(tick,900); }
+      else { setTimeout(()=>{ countdownEl.classList.remove('pop','start'); cb(); },700); }
+    }
+    tick();
+  }
+
+  function buildGrid(size, staggerMs) {
+    const total=size*size;
+    const tileSize=size>=6?48:56;
+    discoEl.style.gridTemplateColumns=`repeat(${size},${tileSize}px)`;
+    discoEl.style.gridTemplateRows=`repeat(${size},${tileSize}px)`;
+    const pool=[];
+    const base=Math.floor(total/SLOTS.length), extra=total%SLOTS.length;
+    SLOTS.forEach((_,si)=>{ const c=base+(si<extra?1:0); for(let i=0;i<c;i++) pool.push(si); });
+    shuffle(pool);
+    if(pool.every(v=>v===pool[0])&&total>1) pool[1]=(pool[0]+1)%SLOTS.length;
+    const gap=staggerMs/total;
+    pool.forEach((slotIdx,idx)=>{
+      const t=document.createElement('div');
+      t.className='tile'; t.dataset.slot=String(slotIdx);
+      t.style.background=SLOTS[slotIdx].color; t.textContent=SLOTS[slotIdx].fruit;
+      t.style.opacity='0'; t.style.transform='scale(0)';
+      const bounceDur=(1.8+Math.random()*1.2).toFixed(2);
+      t.style.setProperty('--bounce-dur','99999s');
+      t.style.setProperty('--bounce-delay',(-Math.random()*parseFloat(bounceDur)).toFixed(2)+'s');
+      t.style.setProperty('--bounce-height',(-2-Math.random()*5).toFixed(1)+'px');
+      t.style.setProperty('--stored-dur',bounceDur+'s');
+      t.addEventListener('click',()=>{
+        if(!gameActive) return;
+        clickCount++;
+        const cur=parseInt(t.dataset.slot);
+        let next; do{next=Math.floor(Math.random()*SLOTS.length);}while(next===cur);
+        t.dataset.slot=String(next); t.style.background=SLOTS[next].color; t.textContent=SLOTS[next].fruit;
+        t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop');
+        checkWin();
+      });
+      discoEl.appendChild(t); tileEls.push(t);
+      setTimeout(()=>{ t.style.opacity='1'; t.style.transform=''; },idx*gap);
+    });
+  }
+
+  function activateTileBounce() {
+    tileEls.forEach(t=>t.style.setProperty('--bounce-dur',t.style.getPropertyValue('--stored-dur')||'2s'));
+  }
+  function updateTileBounce(seconds, total=60) {
+    const frac=Math.max(0,Math.min(1,1-seconds/total));
+    tileEls.forEach(t=>{
+      const base=parseFloat(t.style.getPropertyValue('--stored-dur'))||2;
+      t.style.setProperty('--bounce-dur',Math.max(0.25,base*(1-frac*0.82)).toFixed(2)+'s');
+    });
+  }
+
+  function resetToStart() {
+    backToStartEl.classList.remove('visible');
+    winEl.classList.remove('visible');
+    challengeEl.classList.remove('visible');
+    discoEl.classList.remove('visible');
+    timerEl.classList.remove('visible','urgent');
+    clearInterval(window._gameTimer);
+    resetPhraseSpeed();
+    gameActive=false; winPending=false; clickCount=0; stageIndex=0; hardMode=false;
+    discoEl.innerHTML=''; tileEls=[];
+
+    const old = document.getElementById('goBtn');
+    if (old) old.remove();
+    const oldHard = document.getElementById('hardModeBtn');
+    if (oldHard) oldHard.remove();
+    const wrap = document.getElementById('goBtn-wrap');
+    const btn = document.createElement('button');
+    btn.id='goBtn'; btn.textContent='GO!';
+    wrap.insertBefore(btn, wrap.firstChild);
+    btn.style.cssText=`
+      display:block;width:180px;height:180px;border-radius:50%;
+      border:4px solid #00ff50;
+      background:radial-gradient(circle at 38% 35%,#00cc44,#006622 60%,#002a0e);
+      color:#000;font-family:'Black Ops One',sans-serif;font-size:52px;
+      letter-spacing:4px;cursor:pointer;outline:none;
+      box-shadow:0 0 30px #00ff50,0 0 80px rgba(0,255,80,0.4),0 0 160px rgba(0,255,80,0.15),inset 0 4px 12px rgba(255,255,255,0.2),inset 0 -4px 12px rgba(0,0,0,0.5);
+      user-select:none;position:relative;z-index:2;
+      animation:arrive 0.7s cubic-bezier(0.22,1,0.36,1) both;
+      transition:opacity 1s ease, transform 0.08s ease;
+    `;
+    btn.addEventListener('click', handleGoBtnClick);
+    const hardBtn = document.createElement('button');
+    hardBtn.id='hardModeBtn'; hardBtn.textContent='⚡ HARD MODE';
+    wrap.appendChild(hardBtn);
+    hardBtn.addEventListener('click', handleHardModeBtnClick);
+  }
+
+  function startStage(size) {
+    clearInterval(window._gameTimer);
+    timerEl.classList.remove('visible','urgent');
+    gameActive=false; winPending=false; clickCount=0;
+    discoEl.innerHTML=''; tileEls=[];
+    discoEl.classList.remove('visible');
+    const tileSize=size>=6?48:56;
+    discoEl.style.gridTemplateColumns=`repeat(${size},${tileSize}px)`;
+    discoEl.style.gridTemplateRows=`repeat(${size},${tileSize}px)`;
+    setTimeout(()=>{
+      discoEl.classList.add('visible');
+      buildGrid(size,3400*0.9);
+      showCountdown(()=>{
+        clickCount=0; gameActive=true; activateTileBounce();
+        let seconds = hardMode ? (HARD_TIMES[size]||45) : (NORMAL_TIMES[size]||60);
+        const totalSeconds = seconds;
+        timerEl.textContent=seconds; timerEl.classList.add('visible');
+        window._gameTimer=setInterval(()=>{
+          seconds--;
+          timerEl.textContent=seconds;
+          if(seconds<=10) timerEl.classList.add('urgent');
+          setPhraseUrgency(seconds);
+          updateTileBounce(seconds, totalSeconds);
+          if(seconds<=0){
+            clearInterval(window._gameTimer);
+            gameActive=false;
+            timerEl.classList.remove('visible','urgent');
+            resetPhraseSpeed();
+            discoEl.classList.remove('visible');
+            backToStartEl.classList.add('visible');
+          }
+        },1000);
+      });
+    },50);
+  }
+
+  function checkWin(){
+    if(!gameActive||winPending) return;
+    if(clickCount<tileEls.length-1) return;
+    const first=tileEls[0].dataset.slot;
+    if(!tileEls.every(t=>t.dataset.slot===first)) return;
+    gameActive=false; winPending=true;
+    clearInterval(window._gameTimer);
+    resetPhraseSpeed();
+    timerEl.classList.remove('visible','urgent');
+    discoEl.classList.remove('visible');
+    winEl.classList.add('visible');
+    setTimeout(()=>{
+      winEl.classList.remove('visible');
+      if(stageIndex<STAGES.length-1){
+        stageIndex++; startStage(STAGES[stageIndex]);
+      } else if(stageIndex===STAGES.length-1){
+        stageIndex++;
+        setTimeout(()=>challengeEl.classList.add('visible'),300);
+      } else {
+        // beat the 7x7 challenge — celebrate then back to start
+        setTimeout(()=> resetToStart(), 2500);
+      }
+    },1800);
+  }
+
+  challengeEl.addEventListener('click',()=>{
+    challengeEl.classList.remove('visible');
+    startStage(7);
+  },{once:true});
+
+  backToStartEl.addEventListener('click',()=> resetToStart());
+
+  function fadeOutBtn(btn) {
+    if (!btn) return;
+    const computed = getComputedStyle(btn);
+    btn.style.opacity = computed.opacity;
+    btn.style.transform = computed.transform;
+    btn.style.animation = 'none';
+    btn.style.transition = 'opacity 1.2s ease';
+    btn.style.pointerEvents = 'none';
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{ btn.style.opacity='0'; }));
+    setTimeout(()=>btn.remove(), 1400);
+  }
+
+  function handleGoBtnClick() {
+    hardMode = false;
+    challengeEl.classList.remove('visible');
+    fadeOutBtn(document.getElementById('goBtn'));
+    fadeOutBtn(document.getElementById('hardModeBtn'));
+    startStage(STAGES[0]);
+  }
+
+  function handleHardModeBtnClick() {
+    hardMode = true;
+    challengeEl.classList.remove('visible');
+    fadeOutBtn(document.getElementById('goBtn'));
+    fadeOutBtn(document.getElementById('hardModeBtn'));
+    startStage(STAGES[0]);
+  }
+
+  document.getElementById('goBtn').addEventListener('click', handleGoBtnClick);
+  document.getElementById('hardModeBtn').addEventListener('click', handleHardModeBtnClick);
+
+</script>
+</body>
+</html>
